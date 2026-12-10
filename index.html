@@ -59,9 +59,9 @@
     const status = document.querySelector("#status");
     const progress = document.querySelector("#progress");
     const config = {
-      dataUrl: "Build/SkylineSprintWeb.data.unityweb",
-      frameworkUrl: "Build/SkylineSprintWeb.framework.js.unityweb",
-      codeUrl: "Build/SkylineSprintWeb.wasm.unityweb",
+      dataUrl: "Build/garage-7846c7f947aa/SkylineSprintWeb.data.unityweb",
+      frameworkUrl: "Build/garage-7846c7f947aa/SkylineSprintWeb.framework.js.unityweb",
+      codeUrl: "Build/garage-7846c7f947aa/SkylineSprintWeb.wasm.unityweb",
       streamingAssetsUrl: "StreamingAssets",
       companyName: "DefaultCompany",
       productName: "Skyline Sprint",
@@ -76,7 +76,7 @@
     }
 
     const loader = document.createElement("script");
-    loader.src = "Build/SkylineSprintWeb.loader.js";
+    loader.src = "Build/garage-7846c7f947aa/SkylineSprintWeb.loader.js";
     loader.onerror = showLoadError;
     loader.onload = () => {
       createUnityInstance(canvas, config, value => { progress.value = value; })
