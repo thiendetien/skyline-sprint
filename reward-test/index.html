@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102536">
+  <meta name="skyline-ad-publisher" content="">
+  <title>Skyline Sprint · Reward Test</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body {
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      min-height: 100dvh;
+      margin: 0;
+      background: #0b1724;
+      color: #fffbe6;
+      font: 16px system-ui, sans-serif;
+    }
+    main {
+      position: relative;
+      width: min(100vw, 56.25vh, 432px);
+      width: min(100vw, 56.25dvh, 432px);
+      aspect-ratio: 9 / 16;
+      background: #102536;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    #loading {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      gap: 12px;
+      padding: 20px;
+      text-align: center;
+      pointer-events: none;
+    }
+    #loading[hidden] { display: none; }
+    progress { width: 68%; accent-color: #4de0ce; }
+    dialog {
+      box-sizing: border-box;
+      max-width: min(88vw, 360px);
+      padding: 22px;
+      color: #fffbe6;
+      background: #102536;
+      border: 1px solid #63829b;
+      border-radius: 14px;
+    }
+    dialog::backdrop { background: #050c15c9; }
+    dialog button {
+      min-height: 44px;
+      padding: 0 12px;
+      font: inherit;
+      color: #0b1724;
+      background: #fffbe6;
+      border: 0;
+      border-radius: 8px;
+    }
+    dialog button:disabled { opacity: .5; }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="unity-canvas" width="432" height="768" tabindex="0" aria-label="Skyline Sprint"></canvas>
+    <div id="loading" role="status">
+      <span id="status">Loading Skyline Sprint</span>
+      <progress id="progress" max="1" value="0" aria-label="Loading progress"></progress>
+    </div>
+  </main>
+  <dialog id="reward-test" aria-labelledby="reward-test-title">
+    <strong id="reward-test-title">Rewarded ad test</strong>
+    <p id="reward-test-offer"></p>
+    <button id="reward-test-skip" type="button">Skip</button>
+    <button id="reward-test-finish" type="button">Finish test ad</button>
+  </dialog>
+  <script>
+    const canvas = document.querySelector("#unity-canvas");
+    const loading = document.querySelector("#loading");
+    const status = document.querySelector("#status");
+    const progress = document.querySelector("#progress");
+    const publisher = document.querySelector('meta[name="skyline-ad-publisher"]').content.trim();
+    const testAds = true;
+    const testDialog = document.querySelector("#reward-test");
+    const finishTest = document.querySelector("#reward-test-finish");
+    let adsReady = false;
+    let currentAd = null;
+    let adResult = 0;
+
+    function finishAd(request, result) {
+      if (!request || request !== currentAd) return;
+      currentAd = null;
+      adResult = result;
+      clearTimeout(request.testTimer);
+      if (testDialog.open) testDialog.close();
+      canvas.focus({ preventScroll: true });
+    }
+
+    function showRewardPrompt(request, placement, showAd) {
+      document.querySelector("#reward-test-title").textContent = testAds ? "Rewarded ad test" : "Rewarded ad";
+      const action = testAds ? "Finish the test ad" : "Watch an ad";
+      document.querySelector("#reward-test-offer").textContent = action + (placement === 0
+        ? " to start a one-level test drive." : " to receive 40 bonus coins.");
+      finishTest.textContent = testAds ? "Finish test ad" : "Watch ad";
+      finishTest.disabled = testAds;
+      finishTest.onclick = () => {
+        if (currentAd !== request) return;
+        if (testAds) finishAd(request, 1);
+        else {
+          testDialog.close();
+          try { showAd(); }
+          catch (error) {
+            console.error(error);
+            finishAd(request, 0);
+          }
+        }
+      };
+      testDialog.showModal();
+      if (testAds) request.testTimer = setTimeout(() => { finishTest.disabled = false; }, 1500);
+    }
+
+    document.querySelector("#reward-test-skip").onclick = () => finishAd(currentAd, 2);
+    testDialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      finishAd(currentAd, 2);
+    });
+
+    window.skylineAds = {
+      available: () => testAds || adsReady,
+      begin(placement) {
+        if (currentAd || !this.available()) return false;
+        const request = {};
+        currentAd = request;
+        adResult = -1;
+
+        if (testAds) {
+          showRewardPrompt(request, placement);
+          return true;
+        }
+
+        let viewed = false;
+        let skipped = false;
+        try {
+          window.adBreak({
+            type: "reward",
+            name: placement === 0 ? "truck-trial" : "victory-coins",
+            beforeReward: showAd => {
+              if (currentAd === request) showRewardPrompt(request, placement, showAd);
+            },
+            adViewed: () => { viewed = true; },
+            adDismissed: () => { skipped = true; },
+            adBreakDone: () => finishAd(request, viewed ? 1 : skipped ? 2 : 0)
+          });
+        } catch (error) {
+          console.error(error);
+          finishAd(request, 0);
+        }
+        return true;
+      },
+      poll: () => adResult,
+      cancel: () => { if (currentAd) finishAd(currentAd, 0); }
+    };
+
+    // Enter the approved publisher ID above when the public game has H5 ad access.
+    if (!testAds && /^ca-pub-\d{16}$/.test(publisher)) {
+      window.adsbygoogle = window.adsbygoogle || [];
+      window.adBreak = window.adConfig = options => window.adsbygoogle.push(options);
+      const adScript = document.createElement("script");
+      adScript.async = true;
+      adScript.crossOrigin = "anonymous";
+      adScript.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + publisher;
+      adScript.dataset.adClient = publisher;
+      adScript.dataset.adFrequencyHint = "60s";
+      document.head.appendChild(adScript);
+      window.adConfig({ preloadAdBreaks: "on", onReady: () => { adsReady = true; } });
+    }
+
+    const config = {
+      dataUrl: "../Build/rewards-1c641ec7e4f4/SkylineSprintWeb.data.unityweb",
+      frameworkUrl: "../Build/rewards-1c641ec7e4f4/SkylineSprintWeb.framework.js.unityweb",
+      codeUrl: "../Build/rewards-1c641ec7e4f4/SkylineSprintWeb.wasm.unityweb",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "DefaultCompany",
+      productName: "Skyline Sprint",
+      productVersion: "1.0",
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5)
+    };
+
+    function showLoadError(error) {
+      console.error(error);
+      status.textContent = "Skyline Sprint could not load. Refresh to try again.";
+      progress.hidden = true;
+    }
+
+    const loader = document.createElement("script");
+    loader.src = "../Build/rewards-1c641ec7e4f4/SkylineSprintWeb.loader.js";
+    loader.onerror = showLoadError;
+    loader.onload = () => {
+      createUnityInstance(canvas, config, value => { progress.value = value; })
+        .then(() => { loading.hidden = true; })
+        .catch(showLoadError);
+    };
+    document.body.appendChild(loader);
+  </script>
+</body>
+</html>
